@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Among Bius</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #000;
+      font-family: 'Inter', sans-serif;
+      color: #fff;
+    }
+    .menu-btn {
+      background: rgba(0,0,0,0.65);
+      border: 3px solid #fff;
+      border-radius: 12px;
+      padding: 10px 24px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      transition: transform 0.1s, background 0.15s;
+      cursor: pointer;
+    }
+    .menu-btn:hover { background: rgba(255,255,255,0.2); transform: scale(1.04); }
+    .hud-btn {
+      border: 3px solid rgba(255,255,255,0.85);
+      border-radius: 16px;
+      padding: 10px 18px;
+      font-weight: 800;
+      text-transform: uppercase;
+      box-shadow: 0 6px 14px rgba(0,0,0,0.5);
+      transition: transform 0.1s, opacity 0.2s;
+      cursor: pointer;
+    }
+    .hud-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .hud-btn:not(:disabled):active { transform: scale(0.95); }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+
+  <!-- Fundo estrelado para menus -->
+  <canvas id="bg-stars" class="fixed inset-0 w-full h-full z-0"></canvas>
+
+  <!-- TELA 1: MENU PRINCIPAL -->
+  <div id="menu-principal" class="fixed inset-0 z-10 flex flex-col items-center justify-center p-4">
+    <h1 class="text-5xl sm:text-7xl font-extrabold tracking-widest mb-10 text-white drop-shadow-[0_0_18px_rgba(255,255,255,0.5)]">
+      AMONG BIUS
+    </h1>
+    <div class="grid grid-cols-2 gap-4 w-full max-w-md">
+      <button onclick="entrarDropship('LOCAL')" class="menu-btn text-xl">LOCAL</button>
+      <button onclick="abrirMenuOnline()" class="menu-btn text-xl">ONLINE</button>
+      <button onclick="mostrarAviso('Use WASD ou Setas para andar, E para usar/reportar/emergência, K para eliminar (Impostor), Q para sabotar O2 (Impostor) e V para vent!')" class="menu-btn text-sm">HOW TO PLAY</button>
+      <button onclick="entrarDropship('FREEPLAY')" class="menu-btn text-sm">FREEPLAY</button>
+    </div>
+    <p class="mt-8 text-xs text-gray-400">v2026.1 • Multiplayer via código (abra em outra aba para testar)</p>
+  </div>
+
+  <!-- TELA 2: MENU ONLINE -->
+  <div id="menu-online" class="hidden fixed inset-0 z-10 flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-md flex flex-col gap-5">
+      <input id="player-name-input" type="text" maxlength="12" value="Player"
+        class="w-full text-center text-2xl font-bold bg-black/70 border-2 border-white rounded-xl p-2 text-white outline-none" />
+
+      <div class="flex items-center justify-between border-b border-white/40 pb-3">
+        <div>
+          <div class="text-xl font-extrabold">HOST</div>
+          <div class="text-xs text-gray-300">Criar nova sala</div>
+        </div>
+        <button id="btn-create-room" type="button" onclick="entrarDropship('HOST')" class="menu-btn text-sm bg-green-700/80 hover:bg-green-600">Create Game</button>
+      </div>
+
+      <div class="flex items-center justify-between border-b border-white/40 pb-3">
+        <div>
+          <div class="text-xl font-extrabold">PUBLIC</div>
+          <div class="text-xs text-gray-300">Entrar em sala pública</div>
+        </div>
+        <button onclick="entrarDropship('PUBLIC')" class="menu-btn text-sm">Find Game</button>
+      </div>
+
+      <div class="flex items-center justify-between border-b border-white/40 pb-3 gap-2">
+        <div>
+          <div class="text-xl font-extrabold">PRIVATE</div>
+          <div class="text-xs text-gray-300">Digite o código</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="join-code-input" type="text" maxlength="4" placeholder="CODE"
+            class="w-24 text-center uppercase font-bold bg-black/70 border-2 border-white rounded-xl p-2 text-white outline-none" />
+          <button onclick="entrarComCodigo()" class="menu-btn text-sm px-4">➤</button>
+        </div>
+      </div>
+
+      <button onclick="voltarMenuPrincipal()" class="menu-btn text-sm w-32 self-start mt-2">Back</button>
+    </div>
+  </div>
+
+  <!-- TELA 3: DROPSHIP (SALA DE ESPERA 2D) -->
+  <div id="dropship-screen" class="hidden fixed inset-0 z-20 flex flex-col">
+    <canvas id="dropship-canvas" class="w-full h-full"></canvas>
+
+    <!-- HUD superior da Dropship -->
+    <div class="fixed top-3 left-3 bg-black/60 border border-white/40 rounded-xl p-3 text-xs leading-5 pointer-events-none">
+      <div class="font-extrabold text-sm text-yellow-300">The Skeld • Lobby</div>
+      <div>Impostores: <span id="cfg-imp-label">1</span></div>
+      <div>Reuniões: 2 • Cooldown: 10s</div>
+      <div>Velocidade: 1.25x</div>
+    </div>
+
+    <div class="fixed top-3 right-3 flex items-center gap-2">
+      <button onclick="abrirModalCustomize()" class="menu-btn text-xs py-2 px-3">💻 CUSTOMIZE</button>
+      <button onclick="alternarImpostores()" class="menu-btn text-xs py-2 px-3">⚙ ROLES</button>
+      <button onclick="sairDropship()" class="menu-btn text-xs py-2 px-3 bg-red-900/70">SAIR</button>
+    </div>
+
+    <!-- Rodapé da Dropship -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-4 bg-black/70 border-2 border-white/70 rounded-2xl px-5 py-2">
+      <div class="text-center cursor-pointer" onclick="copiarCodigoSala()" title="Clique para copiar o código">
+        <div class="text-[10px] text-gray-300">CODE (copiar)</div>
+        <div id="dropship-code" class="text-xl font-extrabold tracking-widest text-green-400">SKLD</div>
+      </div>
+      <div class="text-sm font-bold text-white/90">
+        Jogadores: <span id="dropship-count">1</span>/6
+      </div>
+      <button onclick="iniciarJogo(false)" class="bg-green-600 hover:bg-green-500 text-white font-extrabold px-6 py-2 rounded-xl border-2 border-white shadow-lg">
+        START
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL CUSTOMIZE (CORES) -->
+  <div id="modal-customize" class="hidden fixed inset-0 z-40 bg-black/70 flex items-center justify-center p-4">
+    <div class="bg-slate-800 border-4 border-white rounded-2xl p-5 w-full max-w-sm">
+      <h2 class="text-xl font-extrabold text-center mb-4">ESCOLHER COR</h2>
+      <div id="cores-grid" class="grid grid-cols-4 gap-3 mb-4"></div>
+      <button onclick="fecharModalCustomize()" class="menu-btn w-full text-sm">OK</button>
+    </div>
+  </div>
+
+  <!-- TELA 4: JOGO PRINCIPAL (THE SKELD) -->
+  <div id="game-screen" class="hidden fixed inset-0 z-20">
+    <canvas id="game-canvas" class="w-full h-full"></canvas>
+
+    <!-- Barra de Tasks & Lista -->
+    <div class="fixed top-3 left-3 w-64 pointer-events-none">
+      <div class="bg-black/70 border-2 border-white rounded-xl p-1 mb-2">
+        <div class="text-[10px] font-bold text-center mb-0.5">TOTAL TASKS COMPLETED</div>
+        <div class="w-full h-4 bg-gray-700 rounded overflow-hidden">
+          <div id="task-bar-fill" class="h-full bg-green-500 transition-all duration-300" style="width:0%"></div>
+        </div>
+      </div>
+      <div id="task-list-box" class="bg-black/50 rounded-xl p-2 text-xs font-semibold space-y-1"></div>
+    </div>
+
+    <!-- Minimapa + Papel + Alerta O2 -->
+    <div class="fixed top-3 right-3 flex flex-col items-end gap-2">
+      <div id="role-badge" class="bg-black/70 border-2 border-white px-3 py-1 rounded-xl text-sm font-extrabold"></div>
+      <canvas id="minimap-canvas" width="180" height="105" class="bg-black/70 border-2 border-white/80 rounded-xl"></canvas>
+      <div id="o2-alert" class="hidden bg-red-700/90 border-2 border-yellow-300 px-3 py-1 rounded-xl text-sm font-extrabold animate-pulse">
+        O2 CRÍTICO: <span id="o2-timer">30</span>s
+      </div>
+    </div>
+
+    <!-- Botões de Ação (HUD Inferior Direito) -->
+    <div class="fixed bottom-4 right-4 flex flex-wrap justify-end gap-2 max-w-md">
+      <button id="btn-use" onclick="acaoUsar()" class="hud-btn bg-blue-600 text-white" disabled>USE (E)</button>
+      <button id="btn-report" onclick="reportarCorpo()" class="hud-btn bg-orange-500 text-white" disabled>REPORT (R)</button>
+      <button id="btn-kill" onclick="tentarKill()" class="hidden hud-btn bg-red-600 text-white" disabled>KILL (K)</button>
+      <button id="btn-vent" onclick="usarVent()" class="hidden hud-btn bg-purple-600 text-white" disabled>VENT (V)</button>
+      <button id="btn-sabotage" onclick="ativarSabotagemO2()" class="hidden hud-btn bg-yellow-600 text-white">O2 (Q)</button>
+    </div>
+
+    <!-- D-Pad simples para toque em telas menores -->
+    <div class="fixed bottom-4 left-4 grid grid-cols-3 gap-1 sm:hidden">
+      <div></div>
+      <button onpointerdown="touchDir('w',true)" onpointerup="touchDir('w',false)" onpointerleave="touchDir('w',false)" class="bg-white/30 rounded-lg w-12 h-12 font-bold">▲</button>
+      <div></div>
+      <button onpointerdown="touchDir('a',true)" onpointerup="touchDir('a',false)" onpointerleave="touchDir('a',false)" class="bg-white/30 rounded-lg w-12 h-12 font-bold">◄</button>
+      <button onpointerdown="touchDir('s',true)" onpointerup="touchDir('s',false)" onpointerleave="touchDir('s',false)" class="bg-white/30 rounded-lg w-12 h-12 font-bold">▼</button>
+      <button onpointerdown="touchDir('d',true)" onpointerup="touchDir('d',false)" onpointerleave="touchDir('d',false)" class="bg-white/30 rounded-lg w-12 h-12 font-bold">►</button>
+    </div>
+  </div>
+
+  <!-- MODAL DE REUNIÃO / VOTAÇÃO / CHAT -->
+  <div id="modal-reuniao" class="hidden fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-3">
+    <div class="bg-slate-200 text-slate-900 border-4 border-slate-500 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="bg-slate-800 text-white px-4 py-3 flex items-center justify-between">
+        <h2 id="reuniao-titulo" class="text-xl font-extrabold">EMERGENCY MEETING</h2>
+        <div class="text-sm font-bold text-yellow-300">Tempo: <span id="reuniao-timer">45</span>s</div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 overflow-y-auto flex-1">
+        <!-- Lista de Votação -->
+        <div class="md:col-span-2 flex flex-col gap-2">
+          <div id="votos-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+          <div class="flex items-center gap-2 mt-2">
+            <button id="btn-skip-vote" onclick="selecionarVoto('SKIP')" class="bg-slate-700 hover:bg-slate-600 text-white font-extrabold px-4 py-2 rounded-xl">
+              SKIP VOTE
+            </button>
+            <div id="confirm-skip-box" class="hidden flex items-center gap-1">
+              <button onclick="confirmarVoto('SKIP')" class="bg-green-600 text-white font-bold px-3 py-2 rounded-xl">✓</button>
+              <button onclick="cancelarVoto()" class="bg-red-600 text-white font-bold px-3 py-2 rounded-xl">✗</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chat da Reunião -->
+        <div class="bg-white border-2 border-slate-400 rounded-xl flex flex-col h-64 md:h-auto">
+          <div class="bg-slate-300 px-3 py-1 font-extrabold text-xs">CHAT</div>
+          <div id="chat-messages" class="flex-1 p-2 overflow-y-auto text-xs space-y-2"></div>
+          <div class="p-2 border-t flex gap-1">
+            <input id="chat-input" type="text" placeholder="Escreva aqui..."
+              onkeydown="if(event.key==='Enter') enviarChat()"
+              class="flex-1 border rounded-lg px-2 py-1 text-xs outline-none" />
+            <button onclick="enviarChat()" class="bg-blue-600 text-white text-xs font-bold px-3 py-1 rounded-lg">ENVIAR</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL MINIGAMES DE TAREFAS -->
+  <div id="modal-task" class="hidden fixed inset-0 z-40 bg-black/75 flex items-center justify-center p-4">
+    <div class="bg-slate-800 border-4 border-white rounded-2xl p-5 w-full max-w-md text-center">
+      <h3 id="task-modal-title" class="text-xl font-extrabold mb-3">TASK</h3>
+      <div id="task-modal-body" class="my-4"></div>
+      <button onclick="fecharMinigame()" class="menu-btn text-xs py-2 px-4">Fechar</button>
+    </div>
+  </div>
+
+  <!-- MODAL AVISO / RESULTADO / FIM DE JOGO -->
+  <div id="modal-aviso" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-4 border-white rounded-2xl p-6 max-w-sm w-full text-center">
+      <p id="aviso-texto" class="text-lg font-extrabold mb-5"></p>
+      <button onclick="fecharAviso()" class="menu-btn text-sm">OK</button>
+    </div>
+  </div>
+
+  <script>
+    // ============== CONFIGURAÇÕES E CONSTANTES ==============
+    const ESCALA_MAPA = 2.0;
+    const CORES = [
+      '#c51111', '#132ed1', '#117f2d', '#ed54ba',
+      '#ef7d0d', '#f5f557', '#3f474e', '#d6e0f0',
+      '#6b2fbb', '#71491e', '#38fedb', '#50ef39'
+    ];
+    const NOMES_BOTS = ['Red', 'Blue', 'Green', 'Pink', 'Orange', 'Yellow', 'Cyan', 'Lime'];
+
+    // Planta da The Skeld (coordenadas lógicas base, multiplicadas por ESCALA_MAPA no mundo)
+    const salasMapa = [
+      { nome: 'Cafeteria', x: 350, y: 40, w: 210, h: 165, cor: '#a8a29e', xadrez: true },
+      { nome: 'Weapons', x: 640, y: 50, w: 120, h: 115, cor: '#94a3b8' },
+      { nome: 'O2', x: 580, y: 195, w: 95, h: 85, cor: '#86efac' },
+      { nome: 'Navigation', x: 730, y: 185, w: 110, h: 130, cor: '#7dd3fc' },
+      { nome: 'Shields', x: 640, y: 330, w: 120, h: 110, cor: '#cbd5e1' },
+      { nome: 'Communications', x: 500, y: 375, w: 105, h: 90, cor: '#9ca3af' },
+      { nome: 'Admin', x: 470, y: 230, w: 100, h: 95, cor: '#fda4af' },
+      { nome: 'Storage', x: 350, y: 280, w: 130, h: 165, cor: '#94a3b8' },
+      { nome: 'Electrical', x: 210, y: 270, w: 115, h: 125, cor: '#64748b' },
+      { nome: 'MedBay', x: 210, y: 135, w: 115, h: 105, cor: '#e2e8f0' },
+      { nome: 'Security', x: 115, y: 195, w: 80, h: 105, cor: '#475569' },
+      { nome: 'Reactor', x: 20, y: 165, w: 80, h: 155, cor: '#6366f1' },
+      { nome: 'Upper Engine', x: 110, y: 50, w: 105, h: 100, cor: '#a1a1aa' },
+      { nome: 'Lower Engine', x: 110, y: 330, w: 105, h: 100, cor: '#a1a1aa' }
+    ];
+
+    const corredoresMapa = [
+      // Cafeteria <-> Weapons / Admin / Storage / MedBay / Upper Engine
+      { x: 555, y: 85, w: 90, h: 42 },
+      { x: 430, y: 200, w: 48, h: 85 },
+      { x: 210, y: 78, w: 145, h: 42 },
+      { x: 275, y: 115, w: 40, h: 25 },
+      // Weapons <-> Navigation / Shields / O2
+      { x: 675, y: 160, w: 42, h: 175 },
+      { x: 670, y: 225, w: 65, h: 38 },
+      { x: 668, y: 218, w: 15, h: 40 },
+      // Admin <-> Storage / Shields
+      { x: 475, y: 275, w: 15, h: 45 },
+      { x: 565, y: 275, w: 80, h: 42 },
+      { x: 640, y: 315, w: 42, h: 20 },
+      // Storage <-> Comms / Electrical / Lower Engine
+      { x: 475, y: 390, w: 30, h: 40 },
+      { x: 320, y: 345, w: 35, h: 40 },
+      { x: 210, y: 385, w: 145, h: 40 },
+      // Upper Engine <-> Security / Reactor / Lower Engine
+      { x: 138, y: 145, w: 42, h: 55 },
+      { x: 138, y: 295, w: 42, h: 40 },
+      { x: 95, y: 215, w: 25, h: 55 }
+    ];
+
+    const ventsMapa = [
+      { id: 1, x: 45, y: 240, destino: 2 },
+      { id: 2, x: 150, y: 80, destino: 1 },
+      { id: 3, x: 265, y: 310, destino: 4 },
+      { id: 4, x: 265, y: 185, destino: 3 },
+      { id: 5, x: 530, y: 265, destino: 6 },
+      { id: 6, x: 785, y: 235, destino: 5 }
+    ];
+
+    // ============== ESTADO GLOBAL ==============
+    let estado = 'MENU'; // MENU | ONLINE | DROPSHIP | GAME
+    let codigoSala = 'SKLD';
+    let numImpostores = 1;
+    let minhaCor = CORES[4]; // Laranja padrão
+    let meuNome = 'Player';
+    let meuId = 'p_' + Math.random().toString(36).slice(2, 8);
+
+    // Multiplayer via BroadcastChannel (sincroniza entre abas do navegador)
+    let bc = null;
+    const jogadoresRemotos = {};
+
+    // Dropship
+    let dropPlayer = { x: 400, y: 300, cor: minhaCor, nome: meuNome, direcao: 1, andando: false };
+    let dropBots = [];
+
+    // Jogo
+    let jogadores = [];
+    let jogadorLocal = null;
+    let corpos = [];
+    let tasks = [];
+    let taskAtual = null;
+    let taskAberta = false;
+    let killCooldown = 0;
+    let emReuniao = false;
+    let reuniaoTimer = 0;
+    let reuniaoInterval = null;
+    let votoSelecionado = null;
+    let votoConfirmado = false;
+    let votos = {};
+    let sabotagemO2Ativa = false;
+    let sabotagemO2Timer = 30;
+    let sabotagemInterval = null;
+    let animTick = 0;
+    let avisoCallback = null;
+
+    // Controles
+    const teclas = {};
+    window.addEventListener('keydown', e => {
+      const k = e.key.toLowerCase();
+      teclas[k] = true;
+      if (estado === 'DROPSHIP' && k === 'e') abrirModalCustomize();
+      if (estado === 'GAME' && !emReuniao && !taskAberta && document.activeElement.tagName !== 'INPUT') {
+        if (k === 'e') acaoUsar();
+        if (k === 'r') reportarCorpo();
+        if (k === 'k' && jogadorLocal && jogadorLocal.impostor) tentarKill();
+        if (k === 'v' && jogadorLocal && jogadorLocal.impostor) usarVent();
+        if (k === 'q' && jogadorLocal && jogadorLocal.impostor) ativarSabotagemO2();
+      }
+    });
+    window.addEventListener('keyup', e => { teclas[e.key.toLowerCase()] = false; });
+
+    function touchDir(k, ativo) { teclas[k] = ativo; }
+
+    // ============== ÁUDIO SINTÉTICO ==============
+    let audioCtx = null;
+    function tocarSom(freq = 440, dur = 0.12, tipo = 'sine') {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = tipo;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch (err) {}
+    }
+
+    // ============== FUNDO ESTRELADO ==============
+    const bgCanvas = document.getElementById('bg-stars');
+    const bgCtx = bgCanvas.getContext('2d');
+    let estrelas = Array.from({ length: 90 }, () => ({
+      x: Math.random(), y: Math.random(), r: Math.random() * 1.8 + 0.4, v: Math.random() * 0.0005 + 0.0001
+    }));
+    function resizeAll() {
+      bgCanvas.width = window.innerWidth;
+      bgCanvas.height = window.innerHeight;
+      const dc = document.getElementById('dropship-canvas');
+      dc.width = window.innerWidth;
+      dc.height = window.innerHeight;
+      const gc = document.getElementById('game-canvas');
+      gc.width = window.innerWidth;
+      gc.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeAll);
+    resizeAll();
+
+    // ============== NAVEGAÇÃO DE TELAS ==============
+    function abrirMenuOnline() {
+      document.getElementById('menu-principal').classList.add('hidden');
+      document.getElementById('menu-online').classList.remove('hidden');
+      estado = 'ONLINE';
+    }
+    function voltarMenuPrincipal() {
+      document.getElementById('menu-online').classList.add('hidden');
+      document.getElementById('menu-principal').classList.remove('hidden');
+      estado = 'MENU';
+    }
+    function entrarComCodigo() {
+      const val = document.getElementById('join-code-input').value.trim().toUpperCase();
+      if (val.length < 2) { mostrarAviso('Digite um código de sala válido!'); return; }
+      entrarDropship('PRIVATE', val);
+    }
+
+    function conectarCanal(codigo) {
+      try {
+        if (bc) {
+          bc.close();
+          bc = null;
+        }
+        if (typeof BroadcastChannel !== 'undefined') {
+          bc = new BroadcastChannel('among_bius_' + codigo);
+          bc.onmessage = (ev) => {
+            const msg = ev.data;
+            if (!msg || msg.sender === meuId) return;
+            if (msg.type === 'START' && estado === 'DROPSHIP') iniciarJogo(true);
+            if (msg.type === 'MEETING' && estado === 'GAME' && !emReuniao) iniciarReuniao(msg.quem, msg.motivo, true);
+            if (msg.type === 'CHAT') adicionarMensagemChat(msg.nome, msg.cor, msg.texto);
+            if (msg.type === 'SABO_O2') ativarSabotagemO2(true);
+            if (msg.type === 'FIX_O2') resolverSabotagemO2(true);
+            if (msg.type === 'POS') jogadoresRemotos[msg.sender] = { ...msg.data, lastSeen: Date.now() };
+          };
+        }
+      } catch (e) {
+        console.warn('BroadcastChannel indisponível:', e);
+        bc = null;
+      }
+    }
+
+    function copiarCodigoSala() {
+      const el = document.createElement('textarea');
+      el.value = codigoSala;
+      document.body.appendChild(el);
+      el.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(el);
+      mostrarAviso(`Código ${codigoSala} copiado!`);
+    }
+
+    window.entrarDropship = function entrarDropship(modo, codeCustom = null) {
+      try {
+        const nameInput = document.getElementById('player-name-input');
+        meuNome = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : 'Player';
+        codigoSala = codeCustom || (modo === 'HOST' ? Math.random().toString(36).substring(2, 6).toUpperCase().padEnd(4, 'X') : 'SKLD');
+        const codeEl = document.getElementById('dropship-code');
+        if (codeEl) codeEl.innerText = codigoSala;
+
+        const w = window.innerWidth || 800;
+        const h = window.innerHeight || 600;
+        dropPlayer = { id: meuId, x: w / 2, y: h / 2 + 40, cor: minhaCor, nome: meuNome, direcao: 1, andando: false };
+
+        // Na sala criada (HOST/PRIVATE), começa só você aguardando seus amigos entrarem
+        if (modo === 'HOST' || modo === 'PRIVATE') {
+          dropBots = [];
+        } else {
+          dropBots = NOMES_BOTS.slice(0, 5).map((nome, i) => ({
+            id: 'bot_' + i,
+            nome,
+            cor: CORES[i % CORES.length],
+            x: w / 2 - 120 + i * 60,
+            y: h / 2 - 10 + (i % 2) * 35,
+            vx: (Math.random() - 0.5) * 1.4,
+            vy: (Math.random() - 0.5) * 1.0,
+            direcao: 1,
+            andando: true
+          }));
+        }
+
+        const countEl = document.getElementById('dropship-count');
+        if (countEl) countEl.innerText = String(1 + dropBots.length);
+
+        const mp = document.getElementById('menu-principal');
+        const mo = document.getElementById('menu-online');
+        const gs = document.getElementById('game-screen');
+        const ds = document.getElementById('dropship-screen');
+        if (mp) mp.classList.add('hidden');
+        if (mo) mo.classList.add('hidden');
+        if (gs) gs.classList.add('hidden');
+        if (ds) ds.classList.remove('hidden');
+        estado = 'DROPSHIP';
+
+        try { resizeAll(); } catch (e) {}
+        try { conectarCanal(codigoSala); } catch (e) {}
+      } catch (err) {
+        console.error('Erro ao criar sala:', err);
+        mostrarAviso('Não foi possível abrir a sala. Tente novamente.');
+      }
+    };
+    window.abrirMenuOnline = abrirMenuOnline;
+    window.voltarMenuPrincipal = voltarMenuPrincipal;
+    window.entrarComCodigo = entrarComCodigo;
+    window.copiarCodigoSala = copiarCodigoSala;
+
+    function sairDropship() {
+      if (bc) {
+        try { bc.close(); } catch (e) {}
+        bc = null;
+      }
+      const ds = document.getElementById('dropship-screen');
+      const mp = document.getElementById('menu-principal');
+      if (ds) ds.classList.add('hidden');
+      if (mp) mp.classList.remove('hidden');
+      estado = 'MENU';
+    }
+    window.sairDropship = sairDropship;
+
+    const btnCreate = document.getElementById('btn-create-room');
+    if (btnCreate) {
+      btnCreate.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        window.entrarDropship('HOST');
+      });
+    }
+
+    // ============== CUSTOMIZE & ROLES ==============
+    function abrirModalCustomize() {
+      const grid = document.getElementById('cores-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+      CORES.forEach(c => {
+        const b = document.createElement('button');
+        b.className = `w-12 h-12 rounded-xl border-4 ${c === minhaCor ? 'border-yellow-300 scale-110' : 'border-black'} transition-transform`;
+        b.style.background = c;
+        b.onclick = () => {
+          minhaCor = c;
+          if (dropPlayer) dropPlayer.cor = c;
+          abrirModalCustomize();
+        };
+        grid.appendChild(b);
+      });
+      document.getElementById('modal-customize').classList.remove('hidden');
+    }
+    function fecharModalCustomize() {
+      document.getElementById('modal-customize').classList.add('hidden');
+    }
+    function alternarImpostores() {
+      numImpostores = numImpostores === 1 ? 2 : 1;
+      const lbl = document.getElementById('cfg-imp-label');
+      if (lbl) lbl.innerText = String(numImpostores);
+    }
+
+    // ============== COLISÃO E VISÃO NO MAPA ==============
+    function dentroDoMapa(wx, wy) {
+      const x = wx / ESCALA_MAPA;
+      const y = wy / ESCALA_MAPA;
+
+      // Colisão circular com as 5 mesas azuis da Cafeteria
+      const mesas = [
+        { x: 455, y: 122, r: 22 },
+        { x: 400, y: 80, r: 16 },
+        { x: 510, y: 80, r: 16 },
+        { x: 400, y: 162, r: 16 },
+        { x: 510, y: 162, r: 16 }
+      ];
+      for (const m of mesas) {
+        if (Math.hypot(x - m.x, y - m.y) < m.r + 3) return false;
+      }
+
+      const margem = 6;
+      for (const s of salasMapa) {
+        if (x >= s.x - margem && x <= s.x + s.w + margem && y >= s.y - margem && y <= s.y + s.h + margem) return true;
+      }
+      for (const c of corredoresMapa) {
+        if (x >= c.x - margem && x <= c.x + c.w + margem && y >= c.y - margem && y <= c.y + c.h + margem) return true;
+      }
+      return false;
+    }
+
+    function obterSalaAtual(wx, wy) {
+      const mx = wx / ESCALA_MAPA;
+      const my = wy / ESCALA_MAPA;
+      for (const s of salasMapa) {
+        if (mx >= s.x && mx <= s.x + s.w && my >= s.y && my <= s.y + s.h) return s.nome;
+      }
+      for (let i = 0; i < corredoresMapa.length; i++) {
+        const c = corredoresMapa[i];
+        if (mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h) return 'COR_' + i;
+      }
+      return null;
+    }
+
+    function podeVerPonto(eu, x, y) {
+      if (!eu || !eu.vivo) return true;
+      if (Math.hypot(eu.x - x, eu.y - y) < 130) return true;
+      return obterSalaAtual(eu.x, eu.y) === obterSalaAtual(x, y);
+    }
+
+    // ============== INÍCIO DA PARTIDA ==============
+    function iniciarJogo(remoto = false) {
+      if (!remoto && bc) bc.postMessage({ type: 'START', sender: meuId });
+
+      corpos = [];
+      emReuniao = false;
+      taskAberta = false;
+      killCooldown = 5;
+      sabotagemO2Ativa = false;
+      clearInterval(sabotagemInterval);
+      document.getElementById('o2-alert').classList.add('hidden');
+
+      const participantes = [
+        { id: 'local', nome: meuNome, cor: minhaCor, bot: false },
+        ...dropBots.map(b => ({ id: b.id, nome: b.nome, cor: b.cor, bot: true }))
+      ];
+
+      jogadores = participantes.map((p, i) => ({
+        ...p,
+        vivo: true,
+        impostor: false,
+        x: (410 + (i % 4) * 32) * ESCALA_MAPA,
+        y: (145 + Math.floor(i / 4) * 32) * ESCALA_MAPA,
+        tx: 455 * ESCALA_MAPA,
+        ty: 145 * ESCALA_MAPA,
+        timer: 60 + Math.random() * 120,
+        direcao: 1,
+        andando: false
+      }));
+
+      // Sorteio de impostores
+      const qtdImp = Math.min(numImpostores, Math.max(1, Math.floor(jogadores.length / 2)));
+      const embaralhados = [...jogadores].sort(() => Math.random() - 0.5);
+      for (let i = 0; i < qtdImp; i++) {
+        if (embaralhados[i]) embaralhados[i].impostor = true;
+      }
+
+      jogadorLocal = jogadores.find(p => p.id === 'local');
+
+      tasks = [
+        { id: 't1', sala: 'Electrical', nome: 'Fix Wiring', tipo: 'wires', x: 245, y: 330, feita: false },
+        { id: 't2', sala: 'MedBay', nome: 'Submit Scan', tipo: 'scan', x: 265, y: 185, feita: false },
+        { id: 't3', sala: 'Admin', nome: 'Download Data', tipo: 'download', x: 520, y: 270, feita: false },
+        { id: 't4', sala: 'Storage', nome: 'Refuel Station', tipo: 'fuel', x: 415, y: 365, feita: false },
+        { id: 't5', sala: 'Reactor', nome: 'Unlock Manifolds', tipo: 'manifolds', x: 60, y: 240, feita: false }
+      ];
+      atualizarListaTasks();
+
+      const badge = document.getElementById('role-badge');
+      badge.innerText = jogadorLocal.impostor ? 'IMPOSTOR' : 'TRIPULANTE';
+      badge.className = `bg-black/70 border-2 border-white px-3 py-1 rounded-xl text-sm font-extrabold ${jogadorLocal.impostor ? 'text-red-400' : 'text-cyan-300'}`;
+
+      document.getElementById('btn-kill').classList.toggle('hidden', !jogadorLocal.impostor);
+      document.getElementById('btn-vent').classList.toggle('hidden', !jogadorLocal.impostor);
+      document.getElementById('btn-sabotage').classList.toggle('hidden', !jogadorLocal.impostor);
+
+      document.getElementById('dropship-screen').classList.add('hidden');
+      document.getElementById('game-screen').classList.remove('hidden');
+      estado = 'GAME';
+      resizeAll();
+    }
+
+    function atualizarListaTasks() {
+      const box = document.getElementById('task-list-box');
+      if (!box) return;
+      box.innerHTML = tasks.map(t =>
+        `<div class="${t.feita ? 'text-green-400 line-through' : 'text-yellow-200'}">${t.sala}: ${t.nome}</div>`
+      ).join('');
+      const feitas = tasks.filter(t => t.feita).length;
+      document.getElementById('task-bar-fill').style.width = `${Math.round((feitas / tasks.length) * 100)}%`;
+    }
+
+    // ============== AÇÕES DO JOGADOR ==============
+    function acaoUsar() {
+      if (!jogadorLocal || !jogadorLocal.vivo || taskAberta || emReuniao) return;
+      if (sabotagemO2Ativa && Math.hypot(jogadorLocal.x - 625 * ESCALA_MAPA, jogadorLocal.y - 235 * ESCALA_MAPA) < 90) {
+        abrirMinigameO2();
+        return;
+      }
+      if (Math.hypot(jogadorLocal.x - 455 * ESCALA_MAPA, jogadorLocal.y - 122 * ESCALA_MAPA) < 85) {
+        iniciarReuniao(jogadorLocal.nome, 'Reunião de Emergência convocada!');
+        return;
+      }
+      const t = tasks.find(tk => !tk.feita && Math.hypot(jogadorLocal.x - tk.x * ESCALA_MAPA, jogadorLocal.y - tk.y * ESCALA_MAPA) < 80);
+      if (t) {
+        taskAtual = t;
+        taskAberta = true;
+        abrirMinigame(t.tipo);
+      }
+    }
+
+    function reportarCorpo() {
+      if (!jogadorLocal || !jogadorLocal.vivo || emReuniao) return;
+      const c = corpos.find(cp => Math.hypot(jogadorLocal.x - cp.x * ESCALA_MAPA, jogadorLocal.y - cp.y * ESCALA_MAPA) < 95);
+      if (c) iniciarReuniao(jogadorLocal.nome, `Corpo de ${c.nome} reportado!`);
+    }
+
+    function tentarKill() {
+      if (!jogadorLocal || !jogadorLocal.vivo || !jogadorLocal.impostor || killCooldown > 0) return;
+      const alvo = jogadores.find(p => p.id !== 'local' && p.vivo && !p.impostor && Math.hypot(jogadorLocal.x - p.x, jogadorLocal.y - p.y) < 85);
+      if (!alvo) return;
+      alvo.vivo = false;
+      corpos.push({ x: alvo.x / ESCALA_MAPA, y: alvo.y / ESCALA_MAPA, cor: alvo.cor, nome: alvo.nome });
+      killCooldown = 10;
+      tocarSom(120, 0.25, 'sawtooth');
+      verificarVitoria();
+    }
+
+    function usarVent() {
+      if (!jogadorLocal || !jogadorLocal.vivo || !jogadorLocal.impostor) return;
+      const v = ventsMapa.find(vt => Math.hypot(jogadorLocal.x - vt.x * ESCALA_MAPA, jogadorLocal.y - vt.y * ESCALA_MAPA) < 70);
+      if (!v) return;
+      const dest = ventsMapa.find(d => d.id === v.destino);
+      if (dest) {
+        jogadorLocal.x = dest.x * ESCALA_MAPA;
+        jogadorLocal.y = dest.y * ESCALA_MAPA;
+        tocarSom(160, 0.15, 'square');
+      }
+    }
+
+    // ============== SABOTAGEM DE O2 ==============
+    function ativarSabotagemO2(remoto = false) {
+      if (sabotagemO2Ativa) return;
+      sabotagemO2Ativa = true;
+      sabotagemO2Timer = 30;
+      if (!remoto && bc) bc.postMessage({ type: 'SABO_O2', sender: meuId });
+      document.getElementById('o2-alert').classList.remove('hidden');
+      document.getElementById('o2-timer').innerText = String(sabotagemO2Timer);
+      clearInterval(sabotagemInterval);
+      sabotagemInterval = setInterval(() => {
+        sabotagemO2Timer--;
+        document.getElementById('o2-timer').innerText = String(sabotagemO2Timer);
+        tocarSom(620, 0.08, 'square');
+        if (sabotagemO2Timer <= 0) {
+          clearInterval(sabotagemInterval);
+          fimDeJogo('IMPOSTORES VENCERAM! (O2 esgotado)');
+        }
+      }, 1000);
+    }
+
+    function resolverSabotagemO2(remoto = false) {
+      sabotagemO2Ativa = false;
+      clearInterval(sabotagemInterval);
+      document.getElementById('o2-alert').classList.add('hidden');
+      if (!remoto && bc) bc.postMessage({ type: 'FIX_O2', sender: meuId });
+      tocarSom(520, 0.2, 'sine');
+    }
+
+    function abrirMinigameO2() {
+      taskAberta = true;
+      const codigo = '4291';
+      document.getElementById('task-modal-title').innerText = 'RESTAURAR O2';
+      document.getElementById('task-modal-body').innerHTML = `
+        <div class="text-sm mb-2">Digite o código: <span class="text-yellow-300 font-extrabold tracking-widest">${codigo}</span></div>
+        <input id="o2-code-inp" maxlength="4" class="w-32 text-center text-2xl font-bold text-black rounded-lg p-2 outline-none mb-3" />
+        <br>
+        <button id="o2-ok-btn" class="bg-green-600 hover:bg-green-500 text-white font-bold px-5 py-2 rounded-xl">CONFIRMAR</button>
+      `;
+      document.getElementById('modal-task').classList.remove('hidden');
+      document.getElementById('o2-ok-btn').onclick = () => {
+        if (document.getElementById('o2-code-inp').value === codigo) {
+          resolverSabotagemO2(false);
+          fecharMinigame();
+        }
+      };
+    }
+
+    // ============== REUNIÃO ==============
+    function iniciarReuniao(quem, motivo, remoto = false) {
+      if (emReuniao) return;
+      emReuniao = true;
+      votos = {};
+      votoSelecionado = null;
+      votoConfirmado = false;
+      reuniaoTimer = 45;
+      if (!remoto && bc) bc.postMessage({ type: 'MEETING', sender: meuId, quem, motivo });
+
+      document.getElementById('reuniao-titulo').innerText = motivo || 'EMERGENCY MEETING';
+      document.getElementById('reuniao-timer').innerText = String(reuniaoTimer);
+      document.getElementById('chat-messages').innerHTML = '';
+      adicionarMensagemChat('SISTEMA', '#334155', `${quem} iniciou a reunião.`);
+      document.getElementById('modal-reuniao').classList.remove('hidden');
+      renderizarVotos();
+
+      // Bots votam de forma independente
+      jogadores.filter(p => p.bot && p.vivo).forEach((b, idx) => {
+        setTimeout(() => {
+          if (!emReuniao || votos[b.id]) return;
+          const vivos = jogadores.filter(p => p.vivo);
+          votos[b.id] = Math.random() < 0.4 ? 'SKIP' : vivos[Math.floor(Math.random() * vivos.length)].id;
+          renderizarVotos();
+          checarTodosVotaram();
+        }, 3000 + idx * 2500);
+      });
+
+      clearInterval(reuniaoInterval);
+      reuniaoInterval = setInterval(() => {
+        reuniaoTimer--;
+        document.getElementById('reuniao-timer').innerText = String(reuniaoTimer);
+        if (reuniaoTimer <= 0) encerrarVotacao();
+      }, 1000);
+    }
+
+    // ============== MINIGAMES DE TAREFAS ==============
+    function abrirMinigame(tipo) {
+      const title = document.getElementById('task-modal-title');
+      const body = document.getElementById('task-modal-body');
+      body.innerHTML = '';
+
+      if (tipo === 'wires') {
+        title.innerText = 'FIX WIRING';
+        const cores = ['#ef4444', '#3b82f6', '#facc15', '#ec4899'];
+        const esq = [...cores].sort(() => Math.random() - 0.5);
+        const dir = [...cores].sort(() => Math.random() - 0.5);
+        let selEsq = null;
+        const ligados = new Set();
+
+        const wrap = document.createElement('div');
+        wrap.className = 'relative flex justify-between items-center h-48 px-6';
+        wrap.innerHTML = `<svg id="wire-svg" class="absolute inset-0 w-full h-full pointer-events-none"></svg>`;
+        const colL = document.createElement('div');
+        colL.className = 'flex flex-col justify-between h-full z-10';
+        const colR = document.createElement('div');
+        colR.className = 'flex flex-col justify-between h-full z-10';
+
+        esq.forEach((c, i) => {
+          const b = document.createElement('button');
+          b.className = 'w-10 h-6 rounded border-2 border-white';
+          b.style.background = c;
+          b.onclick = () => { selEsq = { cor: c, idx: i }; };
+          colL.appendChild(b);
+        });
+        dir.forEach((c, j) => {
+          const b = document.createElement('button');
+          b.className = 'w-10 h-6 rounded border-2 border-white';
+          b.style.background = c;
+          b.onclick = () => {
+            if (selEsq && selEsq.cor === c && !ligados.has(c)) {
+              ligados.add(c);
+              const svg = document.getElementById('wire-svg');
+              const y1 = 16 + selEsq.idx * 52;
+              const y2 = 16 + j * 52;
+              svg.innerHTML += `<line x1="64" y1="${y1}" x2="320" y2="${y2}" stroke="${c}" stroke-width="6" stroke-linecap="round"/>`;
+              selEsq = null;
+              tocarSom(500, 0.1, 'sine');
+              if (ligados.size === cores.length) setTimeout(concluirTaskAtual, 350);
+            }
+          };
+          colR.appendChild(b);
+        });
+        wrap.appendChild(colL);
+        wrap.appendChild(colR);
+        body.appendChild(wrap);
+      } else {
+        title.innerText = taskAtual ? taskAtual.nome.toUpperCase() : 'TASK';
+        let pct = 0;
+        body.innerHTML = `
+          <div class="w-full h-6 bg-slate-700 rounded-xl overflow-hidden mb-4">
+            <div id="mg-bar" class="h-full bg-green-500 transition-all" style="width:0%"></div>
+          </div>
+          <button id="mg-go" class="bg-blue-600 hover:bg-blue-500 text-white font-extrabold px-6 py-2 rounded-xl">EXECUTAR</button>
+        `;
+        document.getElementById('mg-go').onclick = () => {
+          pct += 25;
+          document.getElementById('mg-bar').style.width = pct + '%';
+          tocarSom(350 + pct * 3, 0.08, 'sine');
+          if (pct >= 100) setTimeout(concluirTaskAtual, 250);
+        };
+      }
+
+      document.getElementById('modal-task').classList.remove('hidden');
+    }
+
+    function concluirTaskAtual() {
+      if (taskAtual) {
+        taskAtual.feita = true;
+        atualizarListaTasks();
+      }
+      fecharMinigame();
+      verificarVitoria();
+    }
+
+    function fecharMinigame() {
+      taskAberta = false;
+      taskAtual = null;
+      document.getElementById('modal-task').classList.add('hidden');
+    }
+
+    window.iniciarJogo = iniciarJogo;
+    window.abrirModalCustomize = abrirModalCustomize;
+    window.fecharModalCustomize = fecharModalCustomize;
+    window.alternarImpostores = alternarImpostores;
+
+    function checarTodosVotaram() {
+      const vivos = jogadores.filter(p => p.vivo);
+      if (vivos.every(p => votos[p.id])) {
+        setTimeout(encerrarVotacao, 1000);
+      }
+    }
+
+    function renderizarVotos() {
+      const grid = document.getElementById('votos-grid');
+      grid.innerHTML = '';
+      jogadores.forEach(p => {
+        const card = document.createElement('div');
+        card.className = `flex items-center justify-between p-2 rounded-xl border-2 ${p.vivo ? 'bg-white border-slate-400 cursor-pointer hover:bg-blue-50' : 'bg-slate-400/60 border-slate-500 opacity-60'}`;
+        if (p.vivo && !votoConfirmado && jogadorLocal.vivo) {
+          card.onclick = () => selecionarVoto(p.id);
+        }
+        const jaVotou = votos[p.id] ? '<span class="text-[10px] bg-green-600 text-white px-2 py-0.5 rounded font-bold">I VOTED</span>' : '';
+        const confirmBox = (votoSelecionado === p.id && !votoConfirmado)
+          ? `<div class="flex gap-1" onclick="event.stopPropagation()">
+               <button onclick="confirmarVoto('${p.id}')" class="bg-green-600 text-white font-bold px-2 py-1 rounded">✓</button>
+               <button onclick="cancelarVoto()" class="bg-red-600 text-white font-bold px-2 py-1 rounded">✗</button>
+             </div>`
+          : '';
+        card.innerHTML = `
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-full border-2 border-black" style="background:${p.cor}"></div>
+            <span class="font-bold text-sm ${p.vivo ? '' : 'line-through'}">${p.nome}</span>
+          </div>
+          <div class="flex items-center gap-1">${jaVotou}${confirmBox}</div>
+        `;
+        grid.appendChild(card);
+      });
+      document.getElementById('confirm-skip-box').classList.toggle('hidden', votoSelecionado !== 'SKIP' || votoConfirmado);
+    }
+
+    function selecionarVoto(id) {
+      if (votoConfirmado || !jogadorLocal.vivo) return;
+      votoSelecionado = id;
+      renderizarVotos();
+    }
+    function cancelarVoto() {
+      votoSelecionado = null;
+      renderizarVotos();
+    }
+    function confirmarVoto(alvoId) {
+      if (votoConfirmado || !jogadorLocal.vivo) return;
+      votoConfirmado = true;
+      votos['local'] = alvoId;
+      renderizarVotos();
+      checarTodosVotaram();
+    }
+
+    function encerrarVotacao() {
+      clearInterval(reuniaoInterval);
+      document.getElementById('modal-reuniao').classList.add('hidden');
+      emReuniao = false;
+
+      const contagem = {};
+      Object.values(votos).forEach(v => { contagem[v] = (contagem[v] || 0) + 1; });
+      let max = 0, maisVotado = 'SKIP', empate = false;
+      for (const [id, qtd] of Object.entries(contagem)) {
+        if (qtd > max) { max = qtd; maisVotado = id; empate = false; }
+        else if (qtd === max) { empate = true; }
+      }
+
+      if (!empate && maisVotado !== 'SKIP') {
+        const ej = jogadores.find(p => p.id === maisVotado);
+        if (ej) {
+          ej.vivo = false;
+          mostrarAviso(`${ej.nome} foi ejetado. ${ej.impostor ? 'Era um Impostor!' : 'Não era um Impostor.'}`);
+        }
+      } else {
+        mostrarAviso('Ninguém foi ejetado (Skip/Empate).');
+      }
+
+      // Reposiciona vivos na Cafeteria
+      jogadores.forEach((p, i) => {
+        if (p.vivo) {
+          p.x = (410 + (i % 4) * 30) * ESCALA_MAPA;
+          p.y = (140 + Math.floor(i / 4) * 35) * ESCALA_MAPA;
+        }
+      });
+      verificarVitoria();
+    }
+
+    function enviarChat() {
+      const inp = document.getElementById('chat-input');
+      const texto = inp.value.trim();
+      if (!texto) return;
+      inp.value = '';
+      adicionarMensagemChat(meuNome, minhaCor, texto);
+      if (bc) bc.postMessage({ type: 'CHAT', sender: meuId, nome: meuNome, cor: minhaCor, texto });
+
+      // Resposta rápida de um bot
+      const bot = jogadores.find(p => p.bot && p.vivo);
+      if (bot) {
+        setTimeout(() => {
+          if (!emReuniao) return;
+          const falas = ['Onde foi isso?', 'Eu estava na Cafeteria!', 'Acho meio sus...', 'Vamos skipar?', 'Quem tava na Electrical?'];
+          adicionarMensagemChat(bot.nome, bot.cor, falas[Math.floor(Math.random() * falas.length)]);
+        }, 900);
+      }
+    }
+
+    function adicionarMensagemChat(nome, cor, texto) {
+      const box = document.getElementById('chat-messages');
+      const d = document.createElement('div');
+      d.className = 'bg-slate-100 rounded-lg p-1.5';
+      d.innerHTML = `<span class="font-extrabold" style="color:${cor}">${nome}:</span> ${texto}`;
+      box.appendChild(d);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function verificarVitoria() {
+      const imps = jogadores.filter(p => p.vivo && p.impostor).length;
+      const crew = jogadores.filter(p => p.vivo && !p.impostor).length;
+      if (imps === 0) fimDeJogo('TRIPULANTES VENCERAM! (Todos impostores ejetados)');
+      else if (imps >= crew) fimDeJogo('IMPOSTORES VENCERAM!');
+      else if (tasks.every(t => t.feita)) fimDeJogo('TRIPULANTES VENCERAM! (Todas as tarefas concluídas)');
+    }
+
+    function fimDeJogo(msg) {
+      clearInterval(reuniaoInterval);
+      clearInterval(sabotagemInterval);
+      mostrarAviso(msg, () => {
+        document.getElementById('game-screen').classList.add('hidden');
+        document.getElementById('modal-reuniao').classList.add('hidden');
+        document.getElementById('dropship-screen').classList.remove('hidden');
+        estado = 'DROPSHIP';
+      });
+    }
+
+    function mostrarAviso(txt, cb = null) {
+      document.getElementById('aviso-texto').innerText = txt;
+      avisoCallback = cb;
+      document.getElementById('modal-aviso').classList.remove('hidden');
+    }
+    function fecharAviso() {
+      document.getElementById('modal-aviso').classList.add('hidden');
+      if (avisoCallback) { const fn = avisoCallback; avisoCallback = null; fn(); }
+    }
+
+    // ============== DESENHO DOS PERSONAGENS (COM PERNINHAS) ==============
+    function desenharPersonagem(ctx, p, scale = 1) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(p.direcao * scale, scale);
+      if (!p.vivo) ctx.globalAlpha = 0.45;
+
+      // Sombra no chão
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(0, 22, 16, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const swing = p.andando ? Math.sin(animTick * 0.25) * 6 : 0;
+
+      // Mochila
+      ctx.fillStyle = p.cor;
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-20, -10, 12, 22, 5);
+      ctx.fill(); ctx.stroke();
+
+      // Perninhas animadas
+      ctx.fillStyle = p.cor;
+      ctx.beginPath();
+      ctx.roundRect(-12, 8 + swing, 10, 14, 4);
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(2, 8 - swing, 10, 14, 4);
+      ctx.fill(); ctx.stroke();
+
+      // Corpo
+      ctx.beginPath();
+      ctx.roundRect(-13, -18, 26, 30, [13, 13, 6, 6]);
+      ctx.fill(); ctx.stroke();
+
+      // Visor
+      ctx.fillStyle = '#99e9f2';
+      ctx.beginPath();
+      ctx.roundRect(0, -12, 16, 11, 6);
+      ctx.fill(); ctx.stroke();
+
+      ctx.restore();
+
+      // Nome acima da cabeça
+      ctx.save();
+      ctx.font = 'bold 13px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#000';
+      ctx.strokeText(p.nome, p.x, p.y - 26 * scale);
+      ctx.fillStyle = p.impostor && jogadorLocal && jogadorLocal.impostor ? '#ff6b6b' : '#fff';
+      ctx.fillText(p.nome, p.x, p.y - 26 * scale);
+      ctx.restore();
+    }
+
+    function desenharCorpoMorto(ctx, c) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.fillStyle = c.cor;
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 12, 8, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      // Ossinho
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.roundRect(2, -3, 8, 6, 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // ============== LOOP PRINCIPAL ==============
+    let lastBroadcast = 0;
+    function loop() {
+      animTick++;
+
+      // 1. Fundo estrelado
+      bgCtx.fillStyle = '#000';
+      bgCtx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
+      bgCtx.fillStyle = '#fff';
+      estrelas.forEach(s => {
+        s.x += s.v;
+        if (s.x > 1) s.x = 0;
+        bgCtx.beginPath();
+        bgCtx.arc(s.x * bgCanvas.width, s.y * bgCanvas.height, s.r, 0, Math.PI * 2);
+        bgCtx.fill();
+      });
+
+      // 2. Dropship 2D
+      if (estado === 'DROPSHIP') {
+        const dc = document.getElementById('dropship-canvas');
+        const ctx = dc.getContext('2d');
+        ctx.clearRect(0, 0, dc.width, dc.height);
+
+        const cx = dc.width / 2, cy = dc.height / 2;
+        // Paredes da nave Dropship
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.roundRect(cx - 260, cy - 170, 520, 340, 40);
+        ctx.fill(); ctx.stroke();
+
+        // Piso metálico
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(cx - 230, cy - 130, 460, 270);
+
+        // Caixas + Notebook Customize
+        ctx.fillStyle = '#3f6212';
+        ctx.fillRect(cx - 190, cy + 40, 65, 60);
+        ctx.fillRect(cx + 125, cy + 40, 65, 60);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(cx - 178, cy + 25, 42, 24);
+
+        // Movimento do jogador na Dropship
+        let dx = 0, dy = 0;
+        if (teclas['w'] || teclas['arrowup']) dy -= 1;
+        if (teclas['s'] || teclas['arrowdown']) dy += 1;
+        if (teclas['a'] || teclas['arrowleft']) { dx -= 1; dropPlayer.direcao = -1; }
+        if (teclas['d'] || teclas['arrowright']) { dx += 1; dropPlayer.direcao = 1; }
+        dropPlayer.andando = dx !== 0 || dy !== 0;
+        if (dropPlayer.andando) {
+          const len = Math.hypot(dx, dy);
+          dropPlayer.x = Math.max(cx - 210, Math.min(cx + 210, dropPlayer.x + (dx / len) * 4));
+          dropPlayer.y = Math.max(cy - 110, Math.min(cy + 120, dropPlayer.y + (dy / len) * 4));
+        }
+
+        // Movimento dos bots na Dropship
+        dropBots.forEach(b => {
+          b.x += b.vx; b.y += b.vy;
+          if (b.x < cx - 200 || b.x > cx + 200) b.vx *= -1;
+          if (b.y < cy - 100 || b.y > cy + 110) b.vy *= -1;
+          b.direcao = b.vx >= 0 ? 1 : -1;
+        });
+
+        [...dropBots, dropPlayer].sort((a, b) => a.y - b.y).forEach(p => desenharPersonagem(ctx, p, 0.95));
+      }
+
+      // 3. Jogo Principal (The Skeld)
+      if (estado === 'GAME' && jogadorLocal) {
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        if (killCooldown > 0) killCooldown = Math.max(0, killCooldown - 1 / 60);
+
+        // Movimento do jogador local
+        if (!emReuniao && !taskAberta) {
+          let dx = 0, dy = 0;
+          if (teclas['w'] || teclas['arrowup']) dy -= 1;
+          if (teclas['s'] || teclas['arrowdown']) dy += 1;
+          if (teclas['a'] || teclas['arrowleft']) { dx -= 1; jogadorLocal.direcao = -1; }
+          if (teclas['d'] || teclas['arrowright']) { dx += 1; jogadorLocal.direcao = 1; }
+          jogadorLocal.andando = dx !== 0 || dy !== 0;
+          if (jogadorLocal.andando) {
+            const len = Math.hypot(dx, dy);
+            const vel = 4.5;
+            const nx = jogadorLocal.x + (dx / len) * vel;
+            const ny = jogadorLocal.y + (dy / len) * vel;
+            if (dentroDoMapa(nx, jogadorLocal.y)) jogadorLocal.x = nx;
+            if (dentroDoMapa(jogadorLocal.x, ny)) jogadorLocal.y = ny;
+          }
+
+          // Broadcast de posição multiplayer
+          if (bc && Date.now() - lastBroadcast > 80) {
+            lastBroadcast = Date.now();
+            bc.postMessage({
+              type: 'POS', sender: meuId,
+              data: { x: jogadorLocal.x, y: jogadorLocal.y, direcao: jogadorLocal.direcao, andando: jogadorLocal.andando, cor: jogadorLocal.cor, nome: jogadorLocal.nome, vivo: jogadorLocal.vivo }
+            });
+          }
+
+          // Movimento simples dos bots
+          jogadores.filter(p => p.bot && p.vivo).forEach(b => {
+            b.timer--;
+            if (b.timer <= 0) {
+              const sala = salasMapa[Math.floor(Math.random() * salasMapa.length)];
+              b.tx = (sala.x + sala.w / 2) * ESCALA_MAPA;
+              b.ty = (sala.y + sala.h / 2) * ESCALA_MAPA;
+              b.timer = 180 + Math.random() * 200;
+            }
+            const bdx = b.tx - b.x, bdy = b.ty - b.y;
+            const d = Math.hypot(bdx, bdy);
+            if (d > 10) {
+              b.andando = true;
+              b.direcao = bdx >= 0 ? 1 : -1;
+              const nbx = b.x + (bdx / d) * 2.0;
+              const nby = b.y + (bdy / d) * 2.0;
+              if (dentroDoMapa(nbx, b.y)) b.x = nbx;
+              if (dentroDoMapa(b.x, nby)) b.y = nby;
+            } else {
+              b.andando = false;
+            }
+          });
+        }
+
+        // Câmera com zoom seguindo o personagem
+        const zoom = Math.max(1.0, Math.min(canvas.width, canvas.height) / 560);
+        ctx.save();
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-jogadorLocal.x, -jogadorLocal.y);
+
+        // Desenha mapa em escala 2x
+        ctx.save();
+        ctx.scale(ESCALA_MAPA, ESCALA_MAPA);
+
+        // Corredores
+        corredoresMapa.forEach(c => {
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(c.x, c.y, c.w, c.h);
+        });
+
+        // Salas
+        salasMapa.forEach(s => {
+          ctx.fillStyle = s.cor;
+          ctx.fillRect(s.x, s.y, s.w, s.h);
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(s.x, s.y, s.w, s.h);
+
+          // Piso xadrez + 5 mesas azuis na Cafeteria
+          if (s.xadrez) {
+            ctx.fillStyle = 'rgba(0,0,0,0.08)';
+            for (let gx = s.x; gx < s.x + s.w; gx += 18) {
+              for (let gy = s.y; gy < s.y + s.h; gy += 18) {
+                if (((gx + gy) / 18) % 2 === 0) ctx.fillRect(gx, gy, 18, 18);
+              }
+            }
+            const mesas = [
+              { x: 455, y: 122, central: true },
+              { x: 400, y: 80 }, { x: 510, y: 80 },
+              { x: 400, y: 162 }, { x: 510, y: 162 }
+            ];
+            mesas.forEach(m => {
+              ctx.fillStyle = '#3b82f6';
+              ctx.strokeStyle = '#1e3a8a';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(m.x, m.y, m.central ? 22 : 16, 0, Math.PI * 2);
+              ctx.fill(); ctx.stroke();
+              if (m.central) {
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(m.x, m.y, 7, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            });
+          }
+
+          // Nome da sala
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.font = 'bold 10px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(s.nome.toUpperCase(), s.x + s.w / 2, s.y + 16);
+        });
+
+        // Vents
+        ventsMapa.forEach(v => {
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(v.x - 10, v.y - 7, 20, 14);
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(v.x - 7, v.y - 4, 14, 2);
+          ctx.fillRect(v.x - 7, v.y + 1, 14, 2);
+        });
+
+        // Tasks (destaque amarelo)
+        tasks.forEach(t => {
+          if (!t.feita) {
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, 6 + Math.sin(animTick * 0.15) * 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+
+        // Corpos mortos (respeitando paredes)
+        corpos.forEach(c => {
+          if (podeVerPonto(jogadorLocal, c.x * ESCALA_MAPA, c.y * ESCALA_MAPA)) desenharCorpoMorto(ctx, c);
+        });
+
+        ctx.restore(); // fecha escala 2x
+
+        // Jogadores (respeitando paredes)
+        jogadores.sort((a, b) => a.y - b.y).forEach(p => {
+          if (p.id === 'local' || ((p.vivo || !jogadorLocal.vivo) && podeVerPonto(jogadorLocal, p.x, p.y))) {
+            desenharPersonagem(ctx, p, 0.9);
+          }
+        });
+
+        ctx.restore(); // fecha câmera
+
+        // Campo de visão amplo (Fog of War)
+        const raio = jogadorLocal.impostor ? 560 : 420;
+        const grad = ctx.createRadialGradient(
+          canvas.width / 2, canvas.height / 2, raio * 0.55,
+          canvas.width / 2, canvas.height / 2, raio
+        );
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(1, 'rgba(0,0,0,0.88)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Atualiza botões HUD
+        const pertoTask = !jogadorLocal.impostor && tasks.some(t => !t.feita && Math.hypot(jogadorLocal.x - t.x * ESCALA_MAPA, jogadorLocal.y - t.y * ESCALA_MAPA) < 80);
+        const pertoEmerg = Math.hypot(jogadorLocal.x - 455 * ESCALA_MAPA, jogadorLocal.y - 122 * ESCALA_MAPA) < 85;
+        const pertoO2 = sabotagemO2Ativa && Math.hypot(jogadorLocal.x - 625 * ESCALA_MAPA, jogadorLocal.y - 235 * ESCALA_MAPA) < 90;
+        const pertoCorpo = corpos.some(c => Math.hypot(jogadorLocal.x - c.x * ESCALA_MAPA, jogadorLocal.y - c.y * ESCALA_MAPA) < 95);
+        const pertoVent = ventsMapa.some(v => Math.hypot(jogadorLocal.x - v.x * ESCALA_MAPA, jogadorLocal.y - v.y * ESCALA_MAPA) < 70);
+        const alvoKill = jogadores.find(p => p.id !== 'local' && p.vivo && !p.impostor && Math.hypot(jogadorLocal.x - p.x, jogadorLocal.y - p.y) < 85);
+
+        document.getElementById('btn-use').disabled = !(pertoTask || pertoEmerg || pertoO2);
+        document.getElementById('btn-report').disabled = !pertoCorpo;
+        document.getElementById('btn-vent').disabled = !pertoVent;
+        const btnKill = document.getElementById('btn-kill');
+        btnKill.disabled = !(alvoKill && killCooldown <= 0);
+        btnKill.innerText = killCooldown > 0 ? `KILL (${Math.ceil(killCooldown)})` : 'KILL (K)';
+
+        // Minimapa
+        const mc = document.getElementById('minimap-canvas');
+        const mctx = mc.getContext('2d');
+        mctx.clearRect(0, 0, mc.width, mc.height);
+        const mxScale = 0.21;
+        mctx.fillStyle = '#64748b';
+        corredoresMapa.forEach(c => mctx.fillRect(c.x * mxScale, c.y * mxScale, c.w * mxScale, c.h * mxScale));
+        mctx.fillStyle = '#cbd5e1';
+        salasMapa.forEach(s => mctx.fillRect(s.x * mxScale, s.y * mxScale, s.w * mxScale, s.h * mxScale));
+        mctx.fillStyle = '#facc15';
+        tasks.forEach(t => { if (!t.feita) { mctx.beginPath(); mctx.arc(t.x * mxScale, t.y * mxScale, 2.5, 0, Math.PI * 2); mctx.fill(); } });
+        mctx.fillStyle = jogadorLocal.cor;
+        mctx.beginPath();
+        mctx.arc((jogadorLocal.x / ESCALA_MAPA) * mxScale, (jogadorLocal.y / ESCALA_MAPA) * mxScale, 3.5, 0, Math.PI * 2);
+        mctx.fill();
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
